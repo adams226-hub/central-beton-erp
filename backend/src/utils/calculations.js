@@ -55,7 +55,8 @@ const calculerBesoinsCommande = (volume, formulation, montantCommande = 0, dista
   const POWERFLOW_TENEUR        = 0.01;  // 1% du poids de ciment
   const CONSO_TOUPIE_VIDE       = 0.35; // L/km
   const CONSO_TOUPIE_PLEIN      = 0.45; // L/km
-  const CONSO_IDLE              = 15;   // L/voyage (idling)
+  const CONSO_GROUPE_M3         = 0.60; // L/m³
+  const CONSO_POMPE_M3          = 0.80; // L/m³
   const CONSO_CHARGEUR_REF      = 180;  // L pour VOL_REF m³
   const AMORT_POMPE_FACTOR      = 1.3;
   const AMORT_GROUPE_FACTOR     = 1.3;
@@ -110,11 +111,10 @@ const calculerBesoinsCommande = (volume, formulation, montantCommande = 0, dista
   let gasoilGroupeL, gasoilToupieL, gasoilChargeurL, gasoilPompeL, coutGasoil;
 
   if (d > 0) {
-    gasoilGroupeL   = (v * f.gasoilGroupe) / VOL_REF;
-    gasoilToupieL   = (d * CONSO_TOUPIE_VIDE + d * CONSO_TOUPIE_PLEIN) * Nvoyage
-                      + Nvoyage * CONSO_IDLE;
+    gasoilGroupeL   = v * CONSO_GROUPE_M3;
+    gasoilToupieL   = (d * CONSO_TOUPIE_VIDE + d * CONSO_TOUPIE_PLEIN) * Nvoyage;
     gasoilChargeurL = (v * CONSO_CHARGEUR_REF) / VOL_REF;
-    gasoilPompeL    = (v * 0.90) + (d * CONSO_TOUPIE_PLEIN * 2);
+    gasoilPompeL    = v * CONSO_POMPE_M3;
     coutGasoil      = (gasoilGroupeL + gasoilToupieL + gasoilChargeurL + gasoilPompeL) * PRIX_GASOIL;
   } else {
     gasoilGroupeL   = f.gasoilGroupe   * ratio;
