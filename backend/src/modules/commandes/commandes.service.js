@@ -28,14 +28,6 @@ const listerCommandes = async (user, filters = {}) => {
       { adresseChantier: { contains: filters.search, mode: 'insensitive' } },
     ];
   }
-  // Secrétaire : voit ses propres commandes + toutes les commandes actives du workflow
-  if (user.role === 'SECRETAIRE') {
-    where.OR = [
-      { createdById: user.id },
-      { statut: { in: ['EN_ATTENTE_SECRETAIRE', 'VALIDEE', 'EN_PRODUCTION', 'LIVREE', 'REJETEE', 'ANNULEE'] } },
-    ];
-  }
-
   const [commandes, total] = await prisma.$transaction([
     prisma.commande.findMany({
       where,
