@@ -709,12 +709,17 @@ const generateFactureProforma = (commande, lignesCustom = null) => {
   const W = 495; // zone utile (595 - 2*50)
   const L = 50;  // left margin
 
-  // Numéro proforma extrait de la référence (derniers 4 chiffres)
+  // Numéro proforma fixé à la création ; les commandes antérieures gardent celui
+  // tiré de la référence (derniers 4 chiffres), déjà envoyé aux clients.
   const numParts = (c.reference || 'CMD-000000-0000').split('-');
-  const numProforma = numParts[numParts.length - 1] || '0000';
+  const numProforma = c.numeroProforma
+    ? String(c.numeroProforma).padStart(4, '0')
+    : numParts[numParts.length - 1] || '0000';
   const clientShort = (c.nomClient || 'CLIENT').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').substring(0, 25).trim();
-  const annee = new Date().getFullYear();
-  const dateStr = new Date().toLocaleDateString('fr-FR');
+  // Date et année de création de la proforma, identiques à chaque réimpression
+  const dateCreation = c.createdAt ? new Date(c.createdAt) : new Date();
+  const annee = dateCreation.getFullYear();
+  const dateStr = dateCreation.toLocaleDateString('fr-FR');
 
   // ── Logo AMP BÉTON ────────────────────────────────────────────────────────
   // Fond header blanc — pas de bandeau coloré pour imiter le style proforma

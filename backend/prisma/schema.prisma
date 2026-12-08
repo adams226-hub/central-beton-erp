@@ -283,6 +283,9 @@ model FormulationHistorique {
 model Commande {
   id              String         @id @default(cuid())
   reference       String         @unique
+  // Numéro de facture proforma, propre aux proformas et fixé à la création.
+  // Null pour les commandes antérieures : leur proforma garde le numéro tiré de la référence.
+  numeroProforma  Int?
   nomClient          String
   telephone          String
   adresseChantier    String

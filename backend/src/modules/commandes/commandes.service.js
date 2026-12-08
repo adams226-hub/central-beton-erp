@@ -110,6 +110,23 @@ const _calculsExclus = (calculs) => {
   return { rest, montantApresRemise };
 };
 
+const VERROU_NUMERO_PROFORMA = 724001;
+
+// Compteur propre aux proformas : dernier numéro attribué + 1. Au tout premier passage,
+// il démarre après le plus grand numéro des anciennes proformas (tiré des références)
+// pour ne jamais redonner un numéro déjà envoyé à un client.
+const prochainNumeroProforma = async (tx) => {
+  const { _max } = await tx.commande.aggregate({ _max: { numeroProforma: true } });
+  if (_max.numeroProforma) return _max.numeroProforma + 1;
+
+  const anciennes = await tx.commande.findMany({ select: { reference: true } });
+  const dernier = anciennes.reduce((max, { reference }) => {
+    const n = parseInt(reference.split('-').pop(), 10);
+    return Number.isNaN(n) ? max : Math.max(max, n);
+  }, 0);
+  return dernier + 1;
+};
+
 const creerCommande = async (data, userId) => {
   const params = await parametresService.get();
   const cmdOptions = { includePersonnel: data.includePersonnel, includeRestauration: data.includeRestauration, fraisPeage: data.fraisPeage, autresFrais: data.autresFrais };
@@ -175,38 +192,45 @@ const creerCommande = async (data, userId) => {
     };
   }
 
-  const commande = await prisma.commande.create({
-    data: {
-      reference,
-      nomClient: data.nomClient,
-      telephone: data.telephone,
-      adresseChantier: data.adresseChantier,
-      ifu: data.ifu || null,
-      rccm: data.rccm || null,
-      regimeImposition: data.regimeImposition || null,
-      volumeBeton: volumeTotal,
-      typeBeton: typeBetonPrincipal,
-      ...(data.dateLivraison ? { dateLivraison: new Date(data.dateLivraison) } : {}),
-      observations: data.observations,
-      statut: 'EN_ATTENTE_SECRETAIRE',
-      formulationId: formulationPrincipale,
-      createdById: userId,
-      montantCommande: montantFinal,
-      remisePct: data.remisePct ? parseFloat(data.remisePct) : 0,
-      distanceLivraison: data.distanceLivraison ? parseFloat(data.distanceLivraison) : 0,
-      includePersonnel:    data.includePersonnel    !== undefined ? data.includePersonnel    : true,
-      includeRestauration: data.includeRestauration !== undefined ? data.includeRestauration : true,
-      fraisPeage:   data.fraisPeage   !== undefined ? parseFloat(data.fraisPeage)   : 0,
-      autresFrais:  data.autresFrais  !== undefined ? parseFloat(data.autresFrais)  : 0,
-      autresFraisLabel: data.autresFraisLabel || null,
-      useRetardateur:  data.useRetardateur  !== undefined ? Boolean(data.useRetardateur)  : false,
-      useAccelerateur: data.useAccelerateur !== undefined ? Boolean(data.useAccelerateur) : false,
-      useHydrofuge:    data.useHydrofuge    !== undefined ? Boolean(data.useHydrofuge)    : false,
-      ...(lignesStockees ? { lignes: lignesStockees } : {}),
-      ...(calculsSnapshot ? { calculsSnapshot } : {}),
-      ...calculsDB,
-    },
-    include: { createdBy: { select: { nom: true, prenom: true } }, formulation: true },
+  // Numéro de proforma attribué dans la même transaction que la création : verrou pour
+  // les créations simultanées, et aucun numéro consommé si la création échoue (pas de trou).
+  const commande = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${VERROU_NUMERO_PROFORMA})`;
+    const numeroProforma = await prochainNumeroProforma(tx);
+    return tx.commande.create({
+      data: {
+        reference,
+        numeroProforma,
+        nomClient: data.nomClient,
+        telephone: data.telephone,
+        adresseChantier: data.adresseChantier,
+        ifu: data.ifu || null,
+        rccm: data.rccm || null,
+        regimeImposition: data.regimeImposition || null,
+        volumeBeton: volumeTotal,
+        typeBeton: typeBetonPrincipal,
+        ...(data.dateLivraison ? { dateLivraison: new Date(data.dateLivraison) } : {}),
+        observations: data.observations,
+        statut: 'EN_ATTENTE_SECRETAIRE',
+        formulationId: formulationPrincipale,
+        createdById: userId,
+        montantCommande: montantFinal,
+        remisePct: data.remisePct ? parseFloat(data.remisePct) : 0,
+        distanceLivraison: data.distanceLivraison ? parseFloat(data.distanceLivraison) : 0,
+        includePersonnel:    data.includePersonnel    !== undefined ? data.includePersonnel    : true,
+        includeRestauration: data.includeRestauration !== undefined ? data.includeRestauration : true,
+        fraisPeage:   data.fraisPeage   !== undefined ? parseFloat(data.fraisPeage)   : 0,
+        autresFrais:  data.autresFrais  !== undefined ? parseFloat(data.autresFrais)  : 0,
+        autresFraisLabel: data.autresFraisLabel || null,
+        useRetardateur:  data.useRetardateur  !== undefined ? Boolean(data.useRetardateur)  : false,
+        useAccelerateur: data.useAccelerateur !== undefined ? Boolean(data.useAccelerateur) : false,
+        useHydrofuge:    data.useHydrofuge    !== undefined ? Boolean(data.useHydrofuge)    : false,
+        ...(lignesStockees ? { lignes: lignesStockees } : {}),
+        ...(calculsSnapshot ? { calculsSnapshot } : {}),
+        ...calculsDB,
+      },
+      include: { createdBy: { select: { nom: true, prenom: true } }, formulation: true },
+    });
   });
 
   // Journal
