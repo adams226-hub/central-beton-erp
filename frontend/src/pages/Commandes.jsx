@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
   Plus, Search, Filter, Download, Eye, CheckCircle, XCircle,
-  ChevronDown, RefreshCw, FileText, FileCheck
+  ChevronDown, ChevronLeft, ChevronRight, RefreshCw, FileText, FileCheck
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { commandesAPI } from '../api';
@@ -16,6 +16,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { cn } from '../lib/utils';
 
 const STATUTS = Object.keys(STATUT_CONFIG);
+const PAR_PAGE = 50;
 
 const Commandes = () => {
   const { hasPermission, user } = useAuth();
@@ -23,19 +24,21 @@ const Commandes = () => {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
+  const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
   const [rejectId, setRejectId] = useState(null);
   const [rejectMotif, setRejectMotif] = useState('');
   const [actionLoading, setActionLoading] = useState(null);
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['commandes', search, statutFilter],
-    queryFn: () => commandesAPI.lister({ search, statut: statutFilter }),
+    queryKey: ['commandes', search, statutFilter, page],
+    queryFn: () => commandesAPI.lister({ search, statut: statutFilter, page, limit: PAR_PAGE }),
     select: (res) => res.data.data,
   });
 
   const commandes = data?.commandes || [];
   const total = data?.total || 0;
+  const nbPages = Math.max(1, Math.ceil(total / PAR_PAGE));
 
   const handleValider = async (id, e) => {
     e.stopPropagation();
@@ -116,13 +119,13 @@ const Commandes = () => {
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             className="amp-input pl-9 text-sm"
           />
         </div>
         <select
           value={statutFilter}
-          onChange={(e) => setStatutFilter(e.target.value)}
+          onChange={(e) => { setStatutFilter(e.target.value); setPage(1); }}
           className="amp-input w-auto text-sm min-w-[180px]"
         >
           <option value="">Tous les statuts</option>
@@ -243,6 +246,30 @@ const Commandes = () => {
             </tbody>
           </table>
         </div>
+        {nbPages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-sm text-gray-600">
+            <span>
+              {(page - 1) * PAR_PAGE + 1}–{Math.min(page * PAR_PAGE, total)} sur {total}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                className="flex items-center gap-1 px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <ChevronLeft size={14} /> Précédent
+              </button>
+              <span>Page {page} / {nbPages}</span>
+              <button
+                onClick={() => setPage((p) => Math.min(nbPages, p + 1))}
+                disabled={page >= nbPages}
+                className="flex items-center gap-1 px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Suivant <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modal création commande */}
